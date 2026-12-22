@@ -136,6 +136,8 @@ th,td{padding:9px 6px;text-align:end;border-top:1px solid var(--garis);white-spa
 .isi input:not([type=radio]){width:100%;min-height:50px;padding:10px 13px;border:1px solid light-dark(#8b939a,#6c777e);border-radius:12px;background:var(--kartu);font-size:16px;font-weight:400}
 .utama{min-height:52px;border-radius:14px;padding:8px 18px;color:#fff;font-weight:600;background:#0b4f49}
 .utama:not(:disabled):active{filter:brightness(.88)}
+#tempat{font-size:15px;color:var(--redup)}.cadang{margin-top:14px;gap:10px}
+.kedua{min-height:48px;padding:8px 10px;border:1.5px solid var(--hijau);border-radius:12px;color:var(--hijau);font-size:15px;font-weight:600;line-height:1.25}.kedua:not(:disabled):hover{background:var(--alur)}
 .salah{font-weight:600;font-size:15px;line-height:1.35;color:var(--bahaya)}
 
 nav{position:fixed;inset:auto 0 0;z-index:2;background:var(--kartu);border-top:1px solid var(--garis);display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) 84px repeat(2,minmax(0,1fr));padding:8px max(4px,calc((100% - 600px)/2)) 12px}
@@ -238,6 +240,15 @@ dialog::backdrop{background:rgb(5 20 18/.6)}
       <div class="budget" id="budgetBeranda"></div>
       <h2>Catatan terakhir</h2>
       <div class="kartu" id="terakhir"></div>
+      <h2>Data catatan</h2>
+      <div class="kartu">
+        <p id="tempat"></p>
+        <div class="dua cadang">
+          <button type="button" class="kedua" id="unduh">Unduh cadangan</button>
+          <button type="button" class="kedua" id="pulihkan">Pulihkan cadangan</button>
+        </div>
+        <input type="file" id="berkas" accept=".json,application/json" hidden aria-label="Pilih file cadangan">
+      </div>
     </div>
   </section>
 
@@ -332,11 +343,12 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const sebutan={masuk:'Pemasukan',keluar:'Pengeluaran'},namaBuku={pribadi:'Personal',bisnis:'Bisnis'};
 const ikon=n=>`<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 
-/* Data di ruang pribadi pemakai, data/users/<id>/:
+/* Di claude.ai data ada di ruang pribadi akun, data/users/<id>/. Di luar itu data ada di browser perangkat (lihat lokal()).
+   Isinya sama:
    <YYYY-MM>   {catatan:{<id>:{jenis,jumlah,keterangan,tanggal,buku,dibuat,diubah}}}, yang dihapus menjadi null
    pengaturan  {budget:{pribadi,bisnis}}
    Catatan dari versi pertama belum punya buku, dan dibaca sebagai pribadi. */
-let kol=null,catatan=[],letak=new Map(),budget={},keadaan='memuat';
+let kol=null,tempat=null,catatan=[],letak=new Map(),budget={},keadaan='memuat';
 let buku='pribadi',layar='beranda',bulan=bulanIni(),ikutKini=true,bulanGrafik=null,sembunyi=false;
 try{sembunyi=localStorage.getItem('sembunyi')==='1';if(localStorage.getItem('buku')==='bisnis')buku='bisnis'}catch{}
 const ingat=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
@@ -442,9 +454,12 @@ function gambar(){
   tanggalAtas();
   $(buku==='bisnis'?'bukuBisnis':'bukuPribadi').checked=true;
   const putus=keadaan==='putus',belum=keadaan!=='siap'&&!catatan.length; /* belum: angkanya belum diketahui, jadi jangan tampil Rp0 */
-  const pesan={lambat:'Belum tersambung ke penyimpanan, masih dicoba. Angka di halaman ini mungkin belum lengkap.',putus:'Penyimpanan tidak bisa dipakai di tampilan ini. Buka halaman ini di claude.ai dengan akunmu, lalu muat ulang.'}[keadaan];
+  const pesan={lambat:'Belum tersambung ke penyimpanan, masih dicoba. Angka di halaman ini mungkin belum lengkap.',putus:tempat==='akun'?'Sambungan ke penyimpanan terputus. Muat ulang halaman ini.':'Browser ini tidak mengizinkan penyimpanan. Matikan mode samaran atau coba browser lain, lalu muat ulang.'}[keadaan];
   $('status').hidden=!pesan;$('status').textContent=pesan??'';
   for(const id of ['tambah','catatMasuk','catatKeluar','simpanBudget'])$(id).disabled=putus;
+  $('unduh').disabled=!catatan.length;$('pulihkan').disabled=putus||!kol;
+  $('tempat').textContent={akun:'Catatan disimpan di akun Claude kamu, dan orang lain tidak bisa melihatnya.',
+    perangkat:'Catatan disimpan di browser perangkat ini, jadi HP dan laptop punya catatan masing-masing. Kalau data browser dihapus, catatannya ikut hilang. Unduh cadangan secara rutin.'}[tempat]??'Menyiapkan penyimpanan…';
 
   const milik=catatan.filter(c=>c.buku===buku),rekap=new Map(),hari=new Map();
   let saldo=0,saldoBulan=0;
@@ -603,22 +618,89 @@ $('ombak').innerHTML=Array.from({length:26},(_,i)=>{
   return `<path vector-effect="non-scaling-stroke" d="M-10 ${y(20,78)}C${y(70,110)} ${y(-10,120)} ${y(120,170)} ${y(210,150)} ${y(215,205)} ${y(196,128)}S${y(300,340)} ${y(20,96)} 410 ${y(8,60)}"/>`;
 }).join('');
 
-async function sambung(){
-  if(!window.claude?.use){keadaan='putus';return gambar()}
-  const jam=setTimeout(()=>{if(keadaan==='memuat'){keadaan='lambat';gambar()}},10000);
-  const berhenti=()=>{clearTimeout(jam);kol=null;keadaan='putus';gambar()};
-  try{
-    const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
-    const id=db&&user?await user.id():null;
-    if(!id)return berhenti();
-    kol=db.collection('data/users/'+id);
-    kol.onSnapshot(s=>{
-      baca(s);
-      if(!s.metadata.fromCache){clearTimeout(jam);keadaan='siap'}
-      gambar();
-    },berhenti);
-  }catch{berhenti()}
+/* Penyimpanan di browser. Cara pakainya sama dengan database akun, jadi kode lain tidak perlu tahu bedanya. */
+const AWALAN='catatan-keuangan/';
+function lokal(){
+  const ls=localStorage;ls.setItem('cek-simpan','1');ls.removeItem('cek-simpan'); /* gagal di sini berarti browser melarang */
+  let kabarkan=()=>{};
+  const ambil=id=>{try{return JSON.parse(ls.getItem(AWALAN+id))??undefined}catch{return undefined}};
+  const satu=id=>{const d=ambil(id);return{id,exists:d!==undefined,data:()=>d,metadata:{fromCache:false}}};
+  const simpan=(id,d)=>{try{ls.setItem(AWALAN+id,JSON.stringify(d))}catch{throw{code:'quota_exceeded'}}kabarkan()};
+  const objek=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  const campur=(a,b)=>{const h={...a};for(const k in b)h[k]=objek(b[k])?campur(objek(h[k])?h[k]:{},b[k]):b[k];return h};
+  addEventListener('storage',e=>{if(!e.key||e.key.startsWith(AWALAN))kabarkan()}); /* perubahan dari tab lain */
+  return{
+    doc:id=>({get:async()=>satu(id),set:async d=>simpan(id,d),
+      update:async d=>{const l=ambil(id);if(!l)throw{code:'invalid_argument'};simpan(id,campur(l,d))}}),
+    onSnapshot(f){kabarkan=()=>f({docs:Object.keys(ls).filter(k=>k.startsWith(AWALAN)).map(k=>satu(k.slice(AWALAN.length))),metadata:{fromCache:false}});kabarkan()}
+  };
 }
+function sambungLokal(){
+  try{
+    const l=lokal();
+    navigator.storage?.persist?.().catch(()=>{}); /* minta browser tidak membuang data saat memori penuh */
+    kol=l;tempat='perangkat';keadaan='siap';
+    kol.onSnapshot(s=>{baca(s);gambar()});
+  }catch{kol=null;keadaan='putus';gambar()}
+}
+async function sambung(){
+  if(!window.claude?.use)return sambungLokal();
+  const jam=setTimeout(()=>{if(keadaan==='memuat'){keadaan='lambat';gambar()}},10000);
+  let id=null,db=null;
+  try{
+    const [d,user]=await Promise.all([claude.use('db'),claude.use('user')]);
+    db=d;id=d&&user?await user.id():null;
+  }catch{}
+  if(!id){clearTimeout(jam);return sambungLokal()}
+  tempat='akun';kol=db.collection('data/users/'+id);
+  kol.onSnapshot(s=>{
+    baca(s);
+    if(!s.metadata.fromCache){clearTimeout(jam);keadaan='siap'}
+    gambar();
+  },()=>{clearTimeout(jam);kol=null;keadaan='putus';gambar()});
+}
+
+/* Cadangan: satu file JSON, juga dipakai untuk memindahkan catatan antar perangkat */
+$('unduh').onclick=async()=>{
+  const nama=`cadangan-catatan-keuangan-${hariIni()}.json`,data=JSON.stringify({aplikasi:'catatan-keuangan',versi:1,catatan,budget},null,1);
+  try{
+    if(window.claude?.use){
+      const d=await claude.use('downloads');
+      if(!d)return kabari('Unduhan tidak bisa dipakai di tampilan ini. Buka halaman ini di browser.');
+      await d.save({filename:nama,data});
+    }else{
+      const a=document.createElement('a'),u=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+      a.href=u;a.download=nama;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000);
+    }
+    kabari(`Cadangan berisi ${catatan.length} catatan.`);
+  }catch(e){if(e?.code!=='declined')kabari('Cadangan belum terunduh. Buka halaman ini di browser, lalu coba lagi.')}
+};
+$('pulihkan').onclick=()=>$('berkas').click();
+$('berkas').addEventListener('change',async()=>{
+  const f=$('berkas').files[0];$('berkas').value='';
+  if(!f)return;
+  let d;try{d=JSON.parse(await f.text())}catch{}
+  if(d?.aplikasi!=='catatan-keuangan'||!Array.isArray(d.catatan))return kabari('File ini bukan cadangan Catatan keuangan.');
+  const ada=new Map(catatan.map(c=>[c.id,c])),perBulan={},pindah=[];
+  let baru=0,sama=0;
+  for(const c of d.catatan){
+    if(!c||!/^[a-z0-9]{1,40}$/i.test(c.id)||!sebutan[c.jenis]||!Number.isSafeInteger(c.jumlah)||c.jumlah<=0||!/^\d{4}-(0[1-9]|1[0-2])-\d\d$/.test(c.tanggal))continue;
+    if((ada.get(c.id)?.diubah??-1)>=(Number(c.diubah)||0)){sama++;continue}
+    const b=c.tanggal.slice(0,7);
+    (perBulan[b]??={})[c.id]={jenis:c.jenis,jumlah:c.jumlah,keterangan:String(c.keterangan??'').slice(0,80),tanggal:c.tanggal,buku:c.buku==='bisnis'?'bisnis':'pribadi',dibuat:Number(c.dibuat)||0,diubah:Number(c.diubah)||0};
+    for(const x of letak.get(c.id)??[])if(x!==b)pindah.push([x,c.id]);
+    baru++;
+  }
+  const bd={};for(const b in namaBuku){const n=d.budget?.[b];if(!budget[b]&&Number.isSafeInteger(n)&&n>0)bd[b]=n}
+  $('pulihkan').disabled=true;
+  try{
+    for(const b in perBulan)await kirim(()=>gabung(b,{catatan:perBulan[b]}));
+    for(const [b,id] of pindah)await kirim(()=>kosongkan(b,id));
+    if(Object.keys(bd).length)await kirim(()=>gabung('pengaturan',{budget:bd}));
+    kabari(baru?`${baru} catatan dipulihkan${sama?`, ${sama} sudah ada`:''}.`:sama?'Semua catatan di file ini sudah ada.':'Tidak ada catatan di file ini.');
+  }catch(e){kabari('Belum semua dipulihkan. '+sebab(e))}
+  gambar();
+});
 /* Kalau halaman ini diperbarui saat formulir terbuka, isinya dikembalikan. */
 function mulai(d){
   if(d?.bulan){bulan=d.bulan;ikutKini=!!d.ikutKini}

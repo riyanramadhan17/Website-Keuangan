@@ -3,14 +3,14 @@
 Website untuk mencatat uang masuk dan uang keluar, lalu melihat saldo, laporan, dan sisa budget. Catatan Personal dan Bisnis dipisah.
 
 - **Preview:** https://claude.ai/artifact/RfLDSzpQeTavxW1khdD8CX (privat, cuma bisa dibuka pemiliknya)
-- **Status:** preview kedua dengan tampilan baru, 22 Desember 2026
+- **Status:** bisa dipakai sebagai web biasa dengan penyimpanan di perangkat, 22 Desember 2026
 - **Kode:** satu file, `index.html`, HTML + CSS + JavaScript biasa tanpa framework
 
 ## Yang masih tebakan
 
 Tiga hal ini belum dikonfirmasi Rendi:
 
-1. Dipakai oleh satu orang. Personal dan Bisnis dipisah, tetapi dua-duanya cuma bisa dilihat akun yang sama.
+1. Dipakai oleh satu orang. Personal dan Bisnis dipisah, tetapi dua-duanya disimpan di tempat yang sama.
 2. Bahasa Indonesia dan mata uang rupiah tanpa sen.
 3. Lebih sering dibuka dari HP Android daripada laptop.
 
@@ -33,6 +33,7 @@ Menu Konsultasi, Zakat, dan NawaHalal di gambar itu tidak dibuat, karena butuh l
 | Total keuangan | Semua pemasukan dikurangi semua pengeluaran sampai hari ini. Tombol mata menyembunyikan angkanya |
 | Laporan | Grafik dan tabel masuk, keluar, dan selisih selama 6 bulan terakhir |
 | Budget | Batas pengeluaran per bulan, dengan persen terpakai, sisa, dan perkiraan jatah per hari |
+| Cadangan | Unduh semua catatan dan budget jadi satu file JSON, atau pulihkan dari file itu |
 | Kembali | Panah di kiri atas Laporan, Budget, dan Transaksi kembali ke halaman sebelumnya. Di formulir catatan, panah menutup formulir tanpa menyimpan |
 | Transaksi | Total, saldo, dan daftar catatan untuk satu bulan, bisa pindah bulan |
 
@@ -51,10 +52,17 @@ Menu Konsultasi, Zakat, dan NawaHalal di gambar itu tidak dibuat, karena butuh l
 
 ## Tempat data disimpan
 
-Data disimpan di database milik halaman itu, di ruang pribadi akun yang membukanya. Tiap bulan punya satu dokumen:
+Tempatnya tergantung di mana halaman dibuka:
+
+| Dibuka di | Disimpan di | Terlihat di perangkat lain |
+|---|---|---|
+| Laptop (file) atau GitHub Pages | `localStorage` browser, dengan awalan `catatan-keuangan/` | tidak, pindahkan lewat cadangan |
+| claude.ai | database artifact, `data/users/<id akun>/` | ya, dengan akun yang sama |
+
+Bentuk datanya sama di dua tempat. Tiap bulan punya satu dokumen:
 
 ```
-data/users/<id akun>/2026-12
+catatan-keuangan/2026-12
 {
   "catatan": {
     "<id catatan>": { "jenis": "keluar", "jumlah": 25000, "keterangan": "Makan siang",
@@ -66,7 +74,7 @@ data/users/<id akun>/2026-12
 Budget disimpan di satu dokumen terpisah:
 
 ```
-data/users/<id akun>/pengaturan
+catatan-keuangan/pengaturan
 { "budget": { "pribadi": 4500000, "bisnis": 0 } }
 ```
 
@@ -77,11 +85,11 @@ Dokumen dibagi per bulan supaya halaman tetap ringan setelah dipakai bertahun-ta
 ### 1. Halaman dibuka
 
 1. Tampilkan Beranda dengan pilihan Personal atau Bisnis yang terakhir dipakai. Angkanya masih "–" karena data belum terbaca.
-2. Sambungkan ke database, lalu ambil id akun yang membuka halaman.
-3. Kalau tidak bisa tersambung, tampilkan pesan dan matikan tombol catat.
+2. Kalau dibuka di claude.ai dan akunnya terbaca, pakai database akun. Selain itu, pakai penyimpanan di browser.
+3. Kalau browser melarang penyimpanan, misalnya dalam mode samaran tertentu, tampilkan pesan dan matikan tombol catat.
 4. Kalau tersambung, baca semua dokumen bulanan dan gabungkan jadi satu daftar, urut dari tanggal terbaru.
 5. Hitung total dan saldo, lalu tampilkan.
-6. Halaman terus mendengarkan perubahan. Catatan yang ditambah dari perangkat lain ikut muncul tanpa muat ulang.
+6. Halaman terus mendengarkan perubahan. Catatan yang ditambah dari tab lain ikut muncul tanpa muat ulang. Di claude.ai, begitu juga dari perangkat lain.
 
 ### 2. Menghitung total dan saldo
 
@@ -136,10 +144,19 @@ Batasnya berlaku sama untuk tiap bulan. Menyimpan budget kosong berarti menghapu
 
 Penyimpanan dilakukan satu per satu, tidak pernah dua sekaligus.
 
+### 8. Memulihkan cadangan
+
+1. Tolak file yang bukan cadangan Catatan keuangan, dan lewati catatan yang isinya tidak sah.
+2. Catatan yang belum ada ditambahkan.
+3. Kalau catatan yang sama sudah ada, yang dipakai adalah yang terakhir diubah. Memulihkan file yang sama dua kali tidak membuat catatan dobel.
+4. Budget dari cadangan cuma dipakai kalau di perangkat itu belum ada budget.
+
+Memulihkan cadangan tidak pernah menghapus catatan yang ada di perangkat.
+
 ## Belum ada
 
 - Kategori dan pencarian
 - Zakat, konsultasi, dan beberapa dompet atau rekening
 - Unduh ke Excel atau CSV
+- Sinkron otomatis antara HP dan laptop di luar claude.ai
 - Dipakai bersama oleh beberapa orang
-- Alamat website sendiri di luar claude.ai, dan repository GitHub
